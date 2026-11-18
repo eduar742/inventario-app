@@ -501,6 +501,42 @@ export async function baixarRelatorioConsolidado({ naturezaId, mesReferencia, me
   });
 }
 
+// PDF do Dashboard Consolidado (acuracidade por loja) com os filtros da tela.
+// aposRejeicaoIds = lojas exibidas na visao "Apos rejeicao" do Gestor.
+export async function baixarPdfConsolidado({ mesReferencia, naturezaId, lojaIds, aposRejeicaoIds } = {}) {
+  const token = await pegarToken();
+  const params = new URLSearchParams();
+  if (mesReferencia) params.append('mes_referencia', mesReferencia);
+  if (naturezaId) params.append('natureza_filtro_id', naturezaId);
+  (lojaIds || []).forEach(id => params.append('loja_ids', id));
+  (aposRejeicaoIds || []).forEach(id => params.append('apos_rejeicao_ids', id));
+
+  const url = `${API_BASE_URL}/api/v1/relatorios/consolidado/pdf${params.toString() ? '?' + params : ''}`;
+  const resposta = await _fetchComTimeout(url, { headers: { Authorization: `Bearer ${token}` } });
+
+  if (!resposta.ok) {
+    const texto = await resposta.text();
+    let mensagem = `Erro ${resposta.status}`;
+    try { const d = JSON.parse(texto); mensagem = _extrairMensagem(d?.detail, resposta.status) || mensagem; } catch (_) {}
+    const erro = new Error(mensagem); erro.status = resposta.status; throw erro;
+  }
+
+  const blob = await resposta.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64 = reader.result.split(',')[1];
+      const cd = resposta.headers.get('content-disposition') || '';
+      const match = cd.match(/filename="([^"]+)"/);
+      // Na web o header pode nao chegar (CORS): monta o nome com o mes
+      const mes = (mesReferencia || 'recente').replace('-', '');
+      resolve({ base64, nomeArquivo: match ? match[1] : `consolidado_lojas_${mes}.pdf` });
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
 // ============================================================
 // ENDPOINTS DE ESTOQUE E PRODUTOS
 // ============================================================

@@ -6,13 +6,15 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
-  TouchableOpacity, ActivityIndicator, RefreshControl,
+  TouchableOpacity, ActivityIndicator, RefreshControl, Platform,
 } from 'react-native';
 
 import AppLayout from '../components/AppLayout';
 import { colors, spacing, fontSize, radius } from '../theme/colors';
-import NaturezaFiltro from '../components/NaturezaFiltro';
-import { chamarAPI } from '../services/api';
+import ListaSuspensa from '../components/ListaSuspensa';
+import Button from '../components/Button';
+import { chamarAPI, listarNaturezas, baixarPdfConsolidado } from '../services/api';
+import { avisar } from '../utils/alertas';
 
 // ── Constantes de layout ────────────────────────────────────────────
 const COL_LABEL     = 168;
@@ -147,6 +149,43 @@ function _mesesRecentes(n = 12) {
   return arr;
 }
 
+const NOMES_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho',
+  'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+// "2026-11" -> "Novembro 2026"
+function _rotuloMes(m) {
+  const [a, mm] = m.split('-');
+  return `${NOMES_MES[Number(mm) - 1]} ${a}`;
+}
+
+// Salva o PDF: web baixa direto; celular salva e abre o compartilhar
+async function _salvarPdf(base64, nomeArquivo) {
+  if (Platform.OS === 'web') {
+    const bytes = atob(base64);
+    const buf = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) buf[i] = bytes.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = nomeArquivo;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(() => { document.body.removeChild(link); URL.revokeObjectURL(url); }, 200);
+    return;
+  }
+  const { default: FileSystem } = await import('expo-file-system');
+  const Sharing = await import('expo-sharing');
+  const destino = FileSystem.documentDirectory + nomeArquivo;
+  await FileSystem.writeAsStringAsync(destino, base64, { encoding: FileSystem.EncodingType.Base64 });
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(destino, { mimeType: 'application/pdf', dialogTitle: 'Consolidado por loja' });
+  } else {
+    avisar('Arquivo salvo', `Salvo: ${nomeArquivo}`);
+  }
+  try { await FileSystem.deleteAsync(destino, { idempotent: true }); } catch (_) {}
+}
+
 // ── Componente de celula ───────────────────────────────────────────
 function Cel({ width, valor, cor, bg, bold, height = ROW_H, align = 'right', borderRight = true }) {
   return (
@@ -175,6 +214,20 @@ export default function DashboardConsolidadoScreen({ navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   // loja_id -> true quando a coluna mostra a visao "apos rejeicao do Gestor"
   const [aposRejeicao, setAposRejeicao] = useState({});
+  // Lojas escolhidas na lista suspensa ([] = todas)
+  const [lojasSel, setLojasSel] = useState([]);
+  const [naturezas, setNaturezas] = useState([]);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
+
+  useEffect(() => {
+    // Mesmo tratamento do NaturezaFiltro: prefixo "Natureza " e sem repetidos
+    listarNaturezas().then(lista => {
+      const ops = (lista || [])
+        .map(n => ({ valor: n.id, rotulo: n.nome.startsWith('Natureza ') ? n.nome : `Natureza ${n.nome}` }))
+        .filter((n, i, arr) => arr.findIndex(x => x.rotulo === n.rotulo) === i);
+      setNaturezas(ops);
+    }).catch(() => {});
+  }, []);
 
   const carregar = useCallback(async (silencioso = false) => {
     if (!silencioso) setCarregando(true);
@@ -207,12 +260,40 @@ export default function DashboardConsolidadoScreen({ navigation }) {
     setAposRejeicao(prev => ({ ...prev, [lojaId]: !prev[lojaId] }));
   }
 
-  // Todas as lojas aparecem — sem sessao exibe zeros (nao filtra)
-  const lojasColunas = lojas.map(visaoDaLoja);
-  const algumaAposRejeicao = lojas.some(l => aposRejeicao[l.loja_id] && l.apos_rejeicao);
-  const totalRejeitadas = lojas.reduce((t, l) => t + (l.rejeitadas_gestor || 0), 0);
-  // Sem nenhuma loja alternada, vale o consolidado calculado pela API
-  const consol = algumaAposRejeicao ? _consolidarLojas(lojasColunas) : dados?.consolidado;
+  // Lojas escolhidas no filtro (sem filtro = todas; sem sessao exibe zeros)
+  const lojasVisiveis = lojasSel.length > 0 ? lojas.filter(l => lojasSel.includes(l.loja_id)) : lojas;
+  const lojasColunas = lojasVisiveis.map(visaoDaLoja);
+  const algumaAposRejeicao = lojasVisiveis.some(l => aposRejeicao[l.loja_id] && l.apos_rejeicao);
+  const totalRejeitadas = lojasVisiveis.reduce((t, l) => t + (l.rejeitadas_gestor || 0), 0);
+  // Sem filtro de loja e sem loja alternada, vale o consolidado da API;
+  // senao soma so as colunas exibidas (mesmas formulas)
+  const consol = (algumaAposRejeicao || lojasSel.length > 0) ? _consolidarLojas(lojasColunas) : dados?.consolidado;
+
+  const opcoesMes = meses.map(m => ({ valor: m, rotulo: _rotuloMes(m) }));
+  const opcoesNatureza = [{ valor: null, rotulo: 'Todas as naturezas' }, ...naturezas];
+  const opcoesLojas = lojas.map(l => ({
+    valor: l.loja_id,
+    rotulo: l.nome,
+    badge: l.codigo,
+    descricao: l.sessao_nome ? undefined : 'sem inventário no período',
+  }));
+
+  async function gerarPdf() {
+    setGerandoPdf(true);
+    try {
+      const { base64, nomeArquivo } = await baixarPdfConsolidado({
+        mesReferencia: mes,
+        naturezaId,
+        lojaIds: lojasSel,
+        aposRejeicaoIds: lojasVisiveis.filter(l => aposRejeicao[l.loja_id] && l.apos_rejeicao).map(l => l.loja_id),
+      });
+      await _salvarPdf(base64, nomeArquivo);
+    } catch (err) {
+      avisar('Erro ao gerar PDF', err?.message || 'Tente novamente');
+    } finally {
+      setGerandoPdf(false);
+    }
+  }
 
   // Retorna o valor do campo, ou 0 quando a loja nao fez inventario
   function getVal(obj, campo, key) {
@@ -236,22 +317,18 @@ export default function DashboardConsolidadoScreen({ navigation }) {
 
   return (
     <AppLayout navigation={navigation} telaAtual="DashboardConsolidado" titulo="Dashboard Consolidado" scrollavel={false} semPadding>
-      {/* Filtros */}
+      {/* Filtros em listas suspensas + PDF */}
       <View style={est.filtrosBox}>
-        <NaturezaFiltro
-          value={naturezaId != null ? [naturezaId] : []}
-          onChange={ids => setNaturezaId(ids.length === 1 ? ids[0] : null)}
+        <ListaSuspensa rotulo="Mês do inventário" opcoes={opcoesMes} valor={mes} onChange={setMes} />
+        <ListaSuspensa rotulo="Natureza" opcoes={opcoesNatureza} valor={naturezaId} onChange={setNaturezaId} />
+        <ListaSuspensa
+          multipla rotulo="Lojas" titulo="Lojas no consolidado"
+          opcoes={opcoesLojas} valores={lojasSel} onChange={setLojasSel} textoTodos="Todas as lojas"
         />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}
-          style={est.mesesScroll} contentContainerStyle={{ gap: spacing.xs }}>
-          {meses.map(m => (
-            <TouchableOpacity key={m}
-              style={[est.chipMes, mes === m && est.chipMesAtivo]}
-              onPress={() => setMes(m)}>
-              <Text style={[est.chipMesTxt, mes === m && est.chipMesTxtAtivo]}>{m}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        <Button
+          titulo="Gerar PDF" onPress={gerarPdf} carregando={gerandoPdf}
+          desabilitado={lojasColunas.length === 0} fullWidth={false} estilo={est.btnPdf}
+        />
       </View>
 
       {/* Tabela */}
@@ -312,7 +389,9 @@ export default function DashboardConsolidadoScreen({ navigation }) {
                   borderRightWidth: 2, borderRightColor: '#D97706',
                 }]}>
                   <Text style={[est.headerLojaTxt, { color: '#FEF3C7' }]}>Consolidado</Text>
-                  <Text style={[est.headerLojaSubTxt, { color: '#FDE68A' }]}>Todas as lojas</Text>
+                  <Text style={[est.headerLojaSubTxt, { color: '#FDE68A' }]}>
+                    {lojasSel.length > 0 ? `${lojasColunas.length} loja(s) escolhida(s)` : 'Todas as lojas'}
+                  </Text>
                   {algumaAposRejeicao && (
                     <Text style={[est.headerLojaSubTxt, { color: '#FDE68A', fontSize: 8 }]}>
                       c/ visão após rejeição
@@ -436,7 +515,7 @@ export default function DashboardConsolidadoScreen({ navigation }) {
               )}
 
               {/* Legenda: lojas cinzas = sem inventario neste periodo */}
-              {lojas.some(l => !l.sessao_nome) && (
+              {lojasVisiveis.some(l => !l.sessao_nome) && (
                 <View style={est.semSessaoBox}>
                   <Text style={est.semSessaoTxt}>
                     Colunas em cinza = sem inventario concluido no periodo selecionado
@@ -456,22 +535,17 @@ const est = StyleSheet.create({
   centro:      { flex: 1, alignItems: 'center', justifyContent: 'center' },
   carregandoTxt: { marginTop: spacing.md, fontSize: fontSize.md, color: colors.textSecondary },
 
+  // Filtros: listas suspensas lado a lado (quebram linha em tela estreita)
   filtrosBox: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end',
+    gap: spacing.sm,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
-    paddingBottom: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
-  mesesScroll: { paddingHorizontal: spacing.md, marginTop: spacing.xs },
-  chipMes: {
-    paddingHorizontal: spacing.sm, paddingVertical: 4,
-    borderRadius: radius.full,
-    backgroundColor: '#F1F5F9',
-    borderWidth: 1, borderColor: '#E2E8F0',
-  },
-  chipMesAtivo:    { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipMesTxt:      { fontSize: 11, fontWeight: '600', color: colors.textSecondary },
-  chipMesTxtAtivo: { color: '#FFFFFF' },
+  btnPdf: { paddingVertical: spacing.sm, paddingHorizontal: spacing.lg },
 
   // Header topo
   headerCompetencia: {

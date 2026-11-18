@@ -1096,10 +1096,12 @@ const SECOES = [
         titulo: 'Como usar:',
         itens: [
           {
-            texto: 'Menu → "Consolidado". Toque no mês de competência nos botões do topo e, se quiser, filtre a Natureza. A coluna âmbar "Consolidado" é a SOMA de todas as lojas com inventário no mês; à direita vem uma coluna por loja (deslize para o lado).',
+            texto: 'Menu → "Consolidado". No topo, escolha nas listas suspensas o Mês do inventário, a Natureza e as Lojas. A coluna âmbar "Consolidado" é a SOMA das lojas exibidas com inventário no mês; à direita vem uma coluna por loja (deslize para o lado).',
             imagem: IMG.cons02,
             legenda: 'Consolidado de um mês',
           },
+          'Lojas: marque só as que quer comparar e toque em "Aplicar". O consolidado passa a somar apenas essas lojas. "Limpar" volta para todas.',
+          '"Gerar PDF" baixa o relatório com os mesmos filtros da tela: ranking de acuracidade, a tabela das lojas e uma página por loja (com "Real" e "Após rejeição" quando houver rejeição do Gestor).',
           'Lojas sem inventário concluído no período aparecem em cinza com "sem dados".',
           'Role para ver as três apurações: Valor (R$), Unidades e Itens, cada uma com Total, Ajuste positivo, Ajuste negativo, Diferença líquida, Diferença % e Acuracidade.',
         ],
