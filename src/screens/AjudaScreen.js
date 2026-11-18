@@ -105,7 +105,7 @@ const IMG = {
   dash07: require('../../assets/ajuda/dash-07-historico-loja.jpg'),
   dash08: require('../../assets/ajuda/dash-08-historico-sessoes.jpg'),
 
-  cons02: require('../../assets/ajuda/cons-02-agosto.jpg'),
+  cons02: require('../../assets/ajuda/cons-02-filtros.jpg'),
 
   aud01: require('../../assets/ajuda/aud-01-painel.jpg'),
   aud02: require('../../assets/ajuda/aud-02-alertas.jpg'),
