@@ -347,9 +347,11 @@ export async function concluirSessao(sessaoId) {
   return await chamarAPI(`/api/v1/sessoes/${sessaoId}/concluir`, { method: 'POST' });
 }
 
-export async function listarDivergencias(sessaoId, page = 1, pageSize = 50, status = null) {
+export async function listarDivergencias(sessaoId, page = 1, pageSize = 50, status = null, busca = '') {
   const params = new URLSearchParams({ page, page_size: pageSize });
   if (status) params.append('status', status);
+  // busca: SKU, codigo QR ou descricao (procura em todas as paginas)
+  if (busca) params.append('busca', busca);
   return await chamarAPI(`/api/v1/sessoes/${sessaoId}/divergencias?${params}`);
   // Retorna {items, total, pagina, por_pagina, total_paginas}
 }

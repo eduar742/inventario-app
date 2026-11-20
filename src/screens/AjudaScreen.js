@@ -807,6 +807,11 @@ const SECOES = [
         texto: 'Depois que a sessão encerra, o sistema compara o contado com o saldo do sistema e gera uma divergência para cada produto diferente. Só o Líder da loja, o ADM e o Gestor da loja acessam esta tela — e cada um aprova na sua etapa.',
       },
       {
+        tipo: 'destaque',
+        variante: 'info',
+        texto: 'Para achar um produto rápido, digite no campo "Buscar SKU, código QR ou descrição" (basta uma parte, ex.: "PVA"). A busca procura em todas as páginas da sessão; toque no ✕ para voltar à lista completa. Os contadores do topo continuam mostrando a sessão inteira.',
+      },
+      {
         tipo: 'botoes',
         titulo: 'Status de uma divergência:',
         itens: [

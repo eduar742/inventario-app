@@ -85,7 +85,18 @@ export default function DivergenciasScreen({ navigation, route }) {
   // inventario cego (que vale durante a contagem) nao e afetado.
   const mostraFinanceiro = papelUsuario === 'gestor' || papelUsuario === 'lider';
 
-  const [divergencias, setDivergencias] = useState([]);
+  const [divergencias, _setDivergencias] = useState([]);
+  // Busca de SKU: resultado separado da lista da pagina (null = sem busca).
+  // Contadores, aprovacao em lote e concluir seguem usando `divergencias`.
+  const [busca, setBusca] = useState('');
+  const [resultadoBusca, setResultadoBusca] = useState(null);
+  const [buscando, setBuscando] = useState(false);
+  const buscaRef = useRef('');
+  function setDivergencias(valor) {
+    _setDivergencias(valor);
+    // Acoes nos itens (aprovar, ajustar, custo...) tambem valem no resultado da busca
+    if (typeof valor === 'function') setResultadoBusca(prev => (prev ? valor(prev) : prev));
+  }
   const [carregando, setCarregando] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [processando, setProcessando] = useState(null);
@@ -161,6 +172,8 @@ export default function DivergenciasScreen({ navigation, route }) {
       setDivergencias(dados.items || []);
       setTotalPaginas(dados.total_paginas || 1);
       setTotal(dados.total || 0);
+      // Recarregou (voltar, puxar para atualizar): refaz a busca aberta
+      if (buscaRef.current) buscar(buscaRef.current);
     } catch (err) {
       avisar('Erro', err.message || 'Nao foi possivel carregar as divergencias');
     } finally {
@@ -168,6 +181,29 @@ export default function DivergenciasScreen({ navigation, route }) {
       setRefreshing(false);
     }
   }
+
+  // Procura em todas as paginas da sessao (SKU, codigo QR ou descricao)
+  async function buscar(termo) {
+    setBuscando(true);
+    try {
+      const dados = await listarDivergencias(sessao.id, 1, 200, null, termo);
+      // Ignora resposta atrasada de um termo que ja foi trocado
+      if (buscaRef.current === termo) setResultadoBusca(dados.items || []);
+    } catch (err) {
+      avisar('Erro', err.message || 'Nao foi possivel buscar o SKU');
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  // Espera parar de digitar (400 ms) antes de buscar
+  useEffect(() => {
+    const termo = busca.trim();
+    buscaRef.current = termo;
+    if (!termo) { setResultadoBusca(null); return undefined; }
+    const t = setTimeout(() => buscar(termo), 400);
+    return () => clearTimeout(t);
+  }, [busca]);
 
   async function executarAprovar(div) {
     setProcessando(div.id);
@@ -1010,17 +1046,48 @@ export default function DivergenciasScreen({ navigation, route }) {
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* Busca de SKU (fora da FlatList para o campo nao perder o foco) */}
+      <View style={estilos.buscaBox}>
+        <TextInput
+          style={estilos.buscaInput}
+          value={busca}
+          onChangeText={setBusca}
+          placeholder="Buscar SKU, código QR ou descrição"
+          placeholderTextColor={colors.textMuted}
+          autoCorrect={false}
+          autoCapitalize="none"
+          returnKeyType="search"
+        />
+        {busca.length > 0 && (
+          <TouchableOpacity onPress={() => setBusca('')} style={estilos.buscaLimpar}>
+            <Text style={estilos.buscaLimparTexto}>✕</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      {resultadoBusca !== null && (
+        <Text style={estilos.buscaInfo}>
+          {buscando
+            ? 'Buscando...'
+            : `${resultadoBusca.length} resultado(s) para "${busca.trim()}" em toda a sessão`}
+        </Text>
+      )}
+
       <FlatList
-        data={divergencias}
+        data={resultadoBusca ?? divergencias}
         renderItem={renderDivergencia}
         keyExtractor={item => item.id}
         contentContainerStyle={estilos.lista}
+        keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <View style={estilos.vazio}>
-            <Text style={estilos.vazioTexto}>Nenhuma divergencia encontrada nesta sessao</Text>
+            <Text style={estilos.vazioTexto}>
+              {resultadoBusca !== null
+                ? (buscando ? 'Buscando...' : 'Nenhuma divergencia com esse SKU ou descricao')
+                : 'Nenhuma divergencia encontrada nesta sessao'}
+            </Text>
           </View>
         }
-        ListFooterComponent={
+        ListFooterComponent={resultadoBusca !== null ? null : (
           <Paginacao
             pagina={pagina}
             totalPaginas={totalPaginas}
@@ -1029,7 +1096,7 @@ export default function DivergenciasScreen({ navigation, route }) {
             onAnterior={() => { const p = pagina - 1; setPagina(p); setCarregando(true); carregar(p); }}
             onProxima={() => { const p = pagina + 1; setPagina(p); setCarregando(true); carregar(p); }}
           />
-        }
+        )}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -1194,6 +1261,24 @@ const estilos = StyleSheet.create({
   resumoValor: { fontSize: fontSize.xl, fontWeight: '700' },
   resumoRotulo: { fontSize: fontSize.xs, color: colors.textSecondary, marginTop: 2 },
   lista: { padding: spacing.md },
+
+  // Busca de SKU
+  buscaBox: {
+    flexDirection: 'row', alignItems: 'center',
+    marginHorizontal: spacing.md, marginTop: spacing.sm,
+    backgroundColor: colors.white,
+    borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
+  },
+  buscaInput: {
+    flex: 1, fontSize: fontSize.md, color: colors.text,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
+  },
+  buscaLimpar:      { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  buscaLimparTexto: { fontSize: fontSize.md, color: colors.textMuted },
+  buscaInfo: {
+    fontSize: fontSize.xs, color: colors.textSecondary,
+    marginHorizontal: spacing.md, marginTop: spacing.xs,
+  },
   card: {
     backgroundColor: colors.background, borderRadius: radius.md,
     padding: spacing.md, marginBottom: spacing.sm,
