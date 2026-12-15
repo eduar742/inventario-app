@@ -22,6 +22,9 @@ const MODOS = [
   { valor: 'parcial', rotulo: 'Parcial', descricao: 'Somente atualiza o que esta no arquivo' },
 ];
 
+// Naturezas aceitas na importacao de historico (nome oficial, minusculo)
+const NATUREZAS_HISTORICO = ['natureza venda', 'natureza quarentena'];
+
 export default function ImportacaoScreen({ navigation }) {
   const [aba, setAba] = useState('estoque'); // 'estoque' ou 'historico'
   const [lojas, setLojas] = useState([]);
@@ -53,7 +56,9 @@ export default function ImportacaoScreen({ navigation }) {
     try {
       const [ls, ns] = await Promise.all([listarLojas(), listarNaturezas().catch(() => [])]);
       setLojas(ls);
-      setNaturezas(ns);
+      // Historico so aceita Natureza Venda e Natureza Quarentena (a API recusa
+      // outras); naturezas como "11" ou "Acm" vieram de planilhas antigas
+      setNaturezas((ns || []).filter(n => NATUREZAS_HISTORICO.includes((n.nome || '').trim().toLowerCase())));
     } catch (err) {
       avisar('Erro', 'Nao foi possivel carregar as lojas');
     } finally {
@@ -361,7 +366,8 @@ export default function ImportacaoScreen({ navigation }) {
                 Colunas obrigatórias:{'\n'}
                 Natureza | Codigo | Descricao | UnidadeMedida{'\n'}
                 SaldoSistema | QuantidadeContada{'\n\n'}
-                Opcional: CustoUnitario | GrupoMaterial
+                Opcional: CustoUnitario | GrupoMaterial{'\n\n'}
+                Só entram linhas de Natureza Venda ou Natureza Quarentena. Escolhendo a natureza abaixo, todas as linhas vão para ela.
               </Text>
             </View>
 

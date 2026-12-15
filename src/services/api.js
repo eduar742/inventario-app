@@ -10,6 +10,11 @@ import { navRef } from '../navigation/navRef';
 // Quando o TI definir hospedagem propria, basta trocar esta URL
 const API_BASE_URL = 'https://inventario-api-bc1p.onrender.com';
 
+// Versao deste app (AAAAMMDDNN). A API recusa login/sessao de versao menor que
+// VERSAO_MINIMA_APP (config.py da API): quem estiver com a pagina antiga cai
+// para o login e recarrega. Para derrubar todos num deploy, suba os dois numeros.
+export const VERSAO_APP = 2026121501;
+
 const TOKEN_KEY         = 'inventario_token';
 const REFRESH_TOKEN_KEY = 'inventario_refresh';
 const USUARIO_KEY       = 'inventario_usuario';
@@ -112,7 +117,7 @@ async function _tentarRefreshSilencioso() {
     // Chama chamarAPI com _skipRefresh=true para evitar recursao
     const dados = await chamarAPI('/api/v1/auth/refresh', {
       method: 'POST',
-      body: JSON.stringify({ refresh_token: refreshToken }),
+      body: JSON.stringify({ refresh_token: refreshToken, versao_app: VERSAO_APP }),
     }, true);
     await salvarToken(dados.access_token);
     await salvarRefreshToken(dados.refresh_token);
@@ -198,10 +203,19 @@ export async function chamarAPI(caminho, opcoes = {}, _skipRefresh = false) {
 // ============================================================
 
 export async function login(email, senha) {
-  const dados = await chamarAPI('/api/v1/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, senha }),
-  });
+  let dados;
+  try {
+    dados = await chamarAPI('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, senha, versao_app: VERSAO_APP }),
+    });
+  } catch (err) {
+    // 426 = esta pagina e de uma versao antiga: na web recarrega para baixar a nova
+    if (err.status === 426 && Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.location.reload();
+    }
+    throw err;
+  }
 
   await salvarToken(dados.access_token);
   await salvarRefreshToken(dados.refresh_token);
