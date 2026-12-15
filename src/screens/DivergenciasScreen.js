@@ -38,6 +38,8 @@ const ETAPAS_ABERTAS = ['pendente', 'aprovada_lider', 'aprovada_adm'];
 // Item rejeitado aguardando a 4a contagem do Lider (16/10/2026) — tambem
 // conta como pendente (a sessao nao conclui enquanto houver)
 const AINDA_ABERTAS = [...ETAPAS_ABERTAS, 'recontagem'];
+// Decisao final tomada: o ADM ainda pode corrigir a quantidade (com justificativa)
+const STATUS_FINALIZADOS = ['aprovada', 'rejeitada'];
 
 // Historico da divergencia: rotulo de cada acao registrada
 const ACAO_ROTULO = {
@@ -302,15 +304,19 @@ export default function DivergenciasScreen({ navigation, route }) {
       avisar('Justificativa obrigatoria', 'Descreva o motivo do ajuste (minimo 5 caracteres).');
       return;
     }
-    // Divergencia ja aprovada: correcao pos-aprovacao (o mesmo modal, outra rota)
-    const posAprovacao = modalAjuste.status === 'aprovada';
+    // Divergencia ja finalizada (aprovada ou rejeitada): correcao pos-aprovacao
+    // (o mesmo modal, outra rota)
+    const posAprovacao = STATUS_FINALIZADOS.includes(modalAjuste.status);
     if (posAprovacao) {
+      const rejeitada = modalAjuste.status === 'rejeitada';
       const ok = await confirmarAlerta(
-        'Corrigir divergencia aprovada',
+        rejeitada ? 'Corrigir divergencia rejeitada' : 'Corrigir divergencia aprovada',
         `Alterar "${modalAjuste.descricao_produto || modalAjuste.sku}" de ` +
         `${parseFloat(modalAjuste.quantidade_final)} para ${quantidade}?\n\n` +
-        'A aprovacao e mantida e a correcao entra no resumo, no dashboard e nos relatorios. ' +
-        'O estoque NAO e alterado: se o ajuste anterior ja foi lancado no ERP, corrija la tambem.',
+        (rejeitada
+          ? 'A divergencia continua rejeitada (sem ajuste no ERP) e a quantidade corrigida entra no resumo, no dashboard e nos relatorios.'
+          : 'A aprovacao e mantida e a correcao entra no resumo, no dashboard e nos relatorios. ' +
+            'O estoque NAO e alterado: se o ajuste anterior ja foi lancado no ERP, corrija la tambem.'),
       );
       if (!ok) return;
     }
@@ -557,14 +563,17 @@ export default function DivergenciasScreen({ navigation, route }) {
           </TouchableOpacity>
         )}
 
-        {/* Depois da aprovacao final: ADM corrige erro (ex: 4a contagem
-            finalizada sem bipar = 0 automatico), com justificativa */}
-        {div.status === 'aprovada' && papelUsuario === 'admin' && (
+        {/* Depois da decisao final (aprovada ou rejeitada): ADM corrige erro
+            (ex: 4a contagem finalizada sem bipar = 0 automatico, ou contou a
+            chapa errada na recontagem), com justificativa */}
+        {STATUS_FINALIZADOS.includes(div.status) && papelUsuario === 'admin' && (
           <TouchableOpacity
             style={estilos.botaoAjustarQtd}
             onPress={() => abrirModalAjuste(div)}
           >
-            <Text style={estilos.botaoAjustarQtdTexto}>Corrigir quantidade aprovada (ADM)</Text>
+            <Text style={estilos.botaoAjustarQtdTexto}>
+              {div.status === 'aprovada' ? 'Corrigir quantidade aprovada (ADM)' : 'Corrigir quantidade rejeitada (ADM)'}
+            </Text>
           </TouchableOpacity>
         )}
 
@@ -998,7 +1007,9 @@ export default function DivergenciasScreen({ navigation, route }) {
         >
           <View style={estilos.modalBox}>
             <Text style={estilos.modalTitulo}>
-              {modalAjuste?.status === 'aprovada' ? 'Corrigir divergencia aprovada' : 'Alterar quantidade contada'}
+              {modalAjuste?.status === 'aprovada' ? 'Corrigir divergencia aprovada'
+                : modalAjuste?.status === 'rejeitada' ? 'Corrigir divergencia rejeitada'
+                : 'Alterar quantidade contada'}
             </Text>
             <Text style={estilos.modalSku}>{modalAjuste?.descricao_produto || modalAjuste?.sku}</Text>
 
@@ -1012,7 +1023,9 @@ export default function DivergenciasScreen({ navigation, route }) {
               selectTextOnFocus
             />
             <Text style={estilos.modalDica}>
-              {modalAjuste?.status === 'aprovada' ? 'Valor aprovado' : 'Valor contado pelos operadores'}: {modalAjuste ? parseFloat(modalAjuste.quantidade_final).toFixed(0) : ''} {modalAjuste?.unidade_medida || ''}
+              {modalAjuste?.status === 'aprovada' ? 'Valor aprovado'
+                : modalAjuste?.status === 'rejeitada' ? 'Valor final atual'
+                : 'Valor contado pelos operadores'}: {modalAjuste ? parseFloat(modalAjuste.quantidade_final).toFixed(0) : ''} {modalAjuste?.unidade_medida || ''}
             </Text>
 
             <Text style={estilos.modalSecaoLabel}>JUSTIFICATIVA (OBRIGATORIA)</Text>
