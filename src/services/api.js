@@ -415,6 +415,21 @@ export async function corrigirDivergenciaAprovada(divergenciaId, quantidadeFinal
   });
 }
 
+// Sessao concluida: itens contados que bateram com o sistema (ADM)
+export async function listarItensSemDivergencia(sessaoId, busca = '') {
+  const p = new URLSearchParams();
+  if (busca) p.append('busca', busca);
+  return await chamarAPI(`/api/v1/sessoes/${sessaoId}/itens-sem-divergencia${p.toString() ? '?' + p : ''}`);
+}
+
+// ADM corrige item que bateu: cria divergencia ja aprovada (contagens intactas)
+export async function corrigirItemSemDivergencia(sessaoId, produtoId, quantidadeFinal, justificativa) {
+  return await chamarAPI(`/api/v1/sessoes/${sessaoId}/itens/${produtoId}/corrigir`, {
+    method: 'POST',
+    body: JSON.stringify({ quantidade_final: quantidadeFinal, justificativa }),
+  });
+}
+
 export async function atualizarInfoProduto(produtoId, dados) {
   return await chamarAPI(`/api/v1/produtos/${produtoId}`, {
     method: 'PATCH',

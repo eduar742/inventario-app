@@ -13,6 +13,7 @@ import {
 import { colors, spacing, fontSize, radius } from '../theme/colors';
 import { listarDivergencias, aprovarDivergencia, rejeitarDivergencia, concluirSessao, aprovarInventario, pegarUsuario, buscarPerfilAtual, definirCustoDivergencia, atualizarInfoProduto, ajustarDivergencia, corrigirDivergenciaAprovada, finalizarRecontagem, buscarHistoricoDivergencia } from '../services/api';
 import Paginacao from '../components/Paginacao';
+import CorrigirItemSemDivergencia from '../components/CorrigirItemSemDivergencia';
 import { avisar, confirmar as confirmarAlerta } from '../utils/alertas';
 
 const STATUS_COR = {
@@ -50,6 +51,7 @@ const ACAO_ROTULO = {
   recontagem_finalizada: 'Finalizou a 4ª contagem',
   ajuste_adm: 'Ajustou a quantidade',
   correcao_pos_aprovacao: 'Corrigiu apos aprovacao',
+  correcao_item_sem_divergencia: 'Corrigiu item que tinha batido (apos a conclusao)',
   correcao_contagem: 'Corrigiu a contagem',
   criada_por_correcao_contagem: 'Divergencia criada pela correcao da contagem',
   removida_por_correcao_contagem: 'Divergencia removida pela correcao da contagem',
@@ -94,6 +96,8 @@ export default function DivergenciasScreen({ navigation, route }) {
   const [resultadoBusca, setResultadoBusca] = useState(null);
   const [buscando, setBuscando] = useState(false);
   const buscaRef = useRef('');
+  // ADM: corrigir item que bateu com o sistema (sessao concluida)
+  const [modalSemDivergencia, setModalSemDivergencia] = useState(false);
   function setDivergencias(valor) {
     _setDivergencias(valor);
     // Acoes nos itens (aprovar, ajustar, custo...) tambem valem no resultado da busca
@@ -1058,6 +1062,27 @@ export default function DivergenciasScreen({ navigation, route }) {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* ADM: item que bateu com o sistema mas estava errado (sessao concluida) */}
+      {sessaoConcluida && papelUsuario === 'admin' && (
+        <TouchableOpacity
+          style={[estilos.botaoAjustarQtd, { marginHorizontal: spacing.md, marginTop: spacing.sm, alignSelf: 'flex-start' }]}
+          onPress={() => setModalSemDivergencia(true)}
+        >
+          <Text style={estilos.botaoAjustarQtdTexto}>Corrigir item sem divergência (ADM)</Text>
+        </TouchableOpacity>
+      )}
+      <CorrigirItemSemDivergencia
+        visivel={modalSemDivergencia}
+        sessaoId={sessao.id}
+        onFechar={() => setModalSemDivergencia(false)}
+        onCorrigido={() => {
+          setModalSemDivergencia(false);
+          avisar('Item corrigido', 'O item agora aparece na lista como divergencia aprovada.');
+          setPagina(1);
+          carregar(1);
+        }}
+      />
 
       {/* Busca de SKU (fora da FlatList para o campo nao perder o foco) */}
       <View style={estilos.buscaBox}>
