@@ -342,6 +342,16 @@ export async function encerrarSessao(sessaoId, forcar = false) {
   return await chamarAPI(`/api/v1/sessoes/${sessaoId}/encerrar${q}`, { method: 'PATCH' });
 }
 
+// ADM: encerramento antecipado (sem esperar a 2a/3a contagem). A previa diz
+// quantos itens ficam sem a recontagem e quantos nunca foram bipados.
+export async function previaEncerramentoAntecipado(sessaoId) {
+  return await chamarAPI(`/api/v1/sessoes/${sessaoId}/encerrar-antecipado/previa`);
+}
+
+export async function encerrarSessaoAntecipado(sessaoId) {
+  return await chamarAPI(`/api/v1/sessoes/${sessaoId}/encerrar-antecipado`, { method: 'PATCH' });
+}
+
 // ADM reabre uma sessao 'aguardando_aprovacao' encerrada por engano, sem
 // perder as contagens ja registradas. Descarta as divergencias antigas
 // (recalculadas quando a sessao for encerrada de novo).

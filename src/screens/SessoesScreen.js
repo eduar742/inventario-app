@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 
 import { colors, spacing, fontSize, radius } from '../theme/colors';
-import { listarSessoes, pegarUsuario, buscarPerfilAtual, cancelarSessao, encerrarSessao, gerarDivergencias, adicionarNotaAdm, reabrirSessao, definirEstoqueSessao } from '../services/api';
+import { listarSessoes, pegarUsuario, buscarPerfilAtual, cancelarSessao, encerrarSessao, gerarDivergencias, adicionarNotaAdm, reabrirSessao, definirEstoqueSessao, previaEncerramentoAntecipado, encerrarSessaoAntecipado } from '../services/api';
 import * as DocumentPicker from 'expo-document-picker';
 import Button from '../components/Button';
 import { formatarDataHora } from '../utils/formatadores';
@@ -122,6 +122,30 @@ export default function SessoesScreen({ navigation, route }) {
       await gerarDivergencias(sessao.id);
       await carregarDados();
       avisar('Sessao encerrada', 'Divergencias geradas. Acesse "Divergencias" para aprovar ou rejeitar os ajustes.');
+    } catch (err) {
+      avisar('Nao foi possivel encerrar', err.message || 'Tente novamente.');
+    } finally {
+      setEncerrando(null);
+    }
+  }
+
+  // ADM: encerra sem esperar a 2a/3a contagem. Cada item vale a ultima
+  // contagem feita; o Lider aprova em seguida, como em qualquer sessao.
+  async function handleEncerrarAntecipado(sessao) {
+    setEncerrando(sessao.id);
+    try {
+      const p = await previaEncerramentoAntecipado(sessao.id);
+      const ok = await confirmarAlerta(
+        'Encerrar com a contagem atual',
+        `Encerrar "${sessao.nome}" sem esperar as proximas contagens?\n\n` +
+        `• ${p.aguardando_recontagem} item(ns) aguardando recontagem: vale a ultima contagem feita.\n` +
+        `• ${p.nao_bipados} item(ns) nunca bipado(s): entram como nao encontrados.\n\n` +
+        'As divergencias vao para a aprovacao do Lider. Operadores nao poderao mais bipar.',
+      );
+      if (!ok) return;
+      await encerrarSessaoAntecipado(sessao.id);
+      await carregarDados();
+      avisar('Sessao encerrada', 'Divergencias geradas com a ultima contagem de cada item.');
     } catch (err) {
       avisar('Nao foi possivel encerrar', err.message || 'Tente novamente.');
     } finally {
@@ -462,6 +486,19 @@ export default function SessoesScreen({ navigation, route }) {
               ? <ActivityIndicator size="small" color={colors.warning} />
               : <Text style={[estilos.botaoCancelarTexto, { color: colors.warning }]}>Encerrar sessao</Text>
             }
+          </TouchableOpacity>
+        )}
+
+        {/* Somente ADM: encerra sem esperar a 2a/3a contagem (vale a ultima feita) */}
+        {isAdmin && item.status === 'em_andamento' && (
+          <TouchableOpacity
+            style={estilos.botaoCancelar}
+            onPress={() => handleEncerrarAntecipado(item)}
+            disabled={estaEncerrando}
+          >
+            <Text style={[estilos.botaoCancelarTexto, { color: colors.warning }]}>
+              Encerrar com a contagem atual (ADM)
+            </Text>
           </TouchableOpacity>
         )}
 
