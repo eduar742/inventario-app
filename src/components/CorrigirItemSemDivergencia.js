@@ -1,6 +1,7 @@
 // Modal do ADM: corrigir, depois da conclusao, um item que bateu com o sistema
 // (sem divergencia). Caso Fortaleza (dez/2026): informacoes trocadas na contagem.
 // A API cria uma divergencia nova ja aprovada; as contagens nao mudam.
+// Tambem corrige o custo do item (so nesta sessao): ver CorrigirCustoItem.
 
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -11,12 +12,14 @@ import { colors, spacing, fontSize, radius } from '../theme/colors';
 import Button from './Button';
 import { listarItensSemDivergencia, corrigirItemSemDivergencia } from '../services/api';
 import { avisar, confirmar } from '../utils/alertas';
+import { FormCustoItem, formatarCusto } from './CorrigirCustoItem';
 
-export default function CorrigirItemSemDivergencia({ visivel, sessaoId, onFechar, onCorrigido }) {
+export default function CorrigirItemSemDivergencia({ visivel, sessaoId, onFechar, onCorrigido, onCustoCorrigido }) {
   const [busca, setBusca] = useState('');
   const [itens, setItens] = useState([]);
   const [carregando, setCarregando] = useState(false);
   const [item, setItem] = useState(null);           // item escolhido
+  const [modo, setModo] = useState('quantidade');   // 'quantidade' | 'custo'
   const [quantidade, setQuantidade] = useState('');
   const [justificativa, setJustificativa] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -25,7 +28,7 @@ export default function CorrigirItemSemDivergencia({ visivel, sessaoId, onFechar
   // Abre limpo a cada vez
   useEffect(() => {
     if (!visivel) return;
-    setBusca(''); setItem(null); setQuantidade(''); setJustificativa('');
+    setBusca(''); setItem(null); setModo('quantidade'); setQuantidade(''); setJustificativa('');
   }, [visivel]);
 
   // Busca 400 ms depois de parar de digitar
@@ -49,6 +52,7 @@ export default function CorrigirItemSemDivergencia({ visivel, sessaoId, onFechar
 
   function escolher(i) {
     setItem(i);
+    setModo('quantidade');
     setQuantidade(String(i.quantidade).replace('.', ','));
     setJustificativa('');
   }
@@ -110,7 +114,10 @@ export default function CorrigirItemSemDivergencia({ visivel, sessaoId, onFechar
                         <Text style={estilos.itemNome} numberOfLines={1}>{i.descricao}</Text>
                         <Text style={estilos.itemSku}>{i.sku}</Text>
                       </View>
-                      <Text style={estilos.itemQtd}>{i.quantidade} {i.unidade_medida}</Text>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={estilos.itemQtd}>{i.quantidade} {i.unidade_medida}</Text>
+                        <Text style={estilos.itemSku}>{formatarCusto(i.custo_unitario)}</Text>
+                      </View>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -118,6 +125,32 @@ export default function CorrigirItemSemDivergencia({ visivel, sessaoId, onFechar
               <Button titulo="Fechar" variante="secondary" onPress={onFechar} />
             </>
           ) : (
+            <>
+              {/* O que corrigir: quantidade (vira divergencia aprovada) ou custo */}
+              <View style={estilos.abas}>
+                {[['quantidade', 'Quantidade'], ['custo', 'Custo']].map(([valor, rotulo]) => (
+                  <TouchableOpacity
+                    key={valor}
+                    style={[estilos.aba, modo === valor && estilos.abaAtiva]}
+                    onPress={() => setModo(valor)}
+                  >
+                    <Text style={[estilos.abaTexto, modo === valor && estilos.abaTextoAtiva]}>{rotulo}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
+
+          {!!item && modo === 'custo' && (
+            <FormCustoItem
+              sessaoId={sessaoId}
+              item={item}
+              onVoltar={() => setItem(null)}
+              onCorrigido={(r) => (onCustoCorrigido ? onCustoCorrigido(r) : onFechar())}
+            />
+          )}
+
+          {!!item && modo === 'quantidade' && (
             <>
               <Text style={estilos.itemNome}>{item.descricao}</Text>
               <Text style={estilos.itemSku}>{item.sku} · contado = sistema: {item.quantidade} {item.unidade_medida}</Text>
@@ -174,4 +207,12 @@ const estilos = StyleSheet.create({
   itemSku:  { fontSize: fontSize.xs, color: colors.textSecondary },
   itemQtd:  { fontSize: fontSize.sm, fontWeight: '700', color: colors.primary },
   acoes:    { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  abas:     { flexDirection: 'row', gap: spacing.xs },
+  aba: {
+    flex: 1, paddingVertical: spacing.sm, borderRadius: radius.md, alignItems: 'center',
+    borderWidth: 1, borderColor: colors.border,
+  },
+  abaAtiva:      { backgroundColor: colors.primary, borderColor: colors.primary },
+  abaTexto:      { fontSize: fontSize.sm, fontWeight: '600', color: colors.textSecondary },
+  abaTextoAtiva: { color: colors.white },
 });

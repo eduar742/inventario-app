@@ -432,6 +432,15 @@ export async function listarItensSemDivergencia(sessaoId, busca = '') {
   return await chamarAPI(`/api/v1/sessoes/${sessaoId}/itens-sem-divergencia${p.toString() ? '?' + p : ''}`);
 }
 
+// Sessao concluida: ADM corrige o custo unitario de um item (com ou sem
+// divergencia). Vale so para esta sessao; quantidades nao mudam.
+export async function corrigirCustoItem(sessaoId, produtoId, custoUnitario, justificativa) {
+  return await chamarAPI(`/api/v1/sessoes/${sessaoId}/itens/${produtoId}/custo`, {
+    method: 'PATCH',
+    body: JSON.stringify({ custo_unitario: custoUnitario, justificativa }),
+  });
+}
+
 // ADM corrige item que bateu: cria divergencia ja aprovada (contagens intactas)
 export async function corrigirItemSemDivergencia(sessaoId, produtoId, quantidadeFinal, justificativa) {
   return await chamarAPI(`/api/v1/sessoes/${sessaoId}/itens/${produtoId}/corrigir`, {

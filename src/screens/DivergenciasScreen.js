@@ -14,6 +14,7 @@ import { colors, spacing, fontSize, radius } from '../theme/colors';
 import { listarDivergencias, aprovarDivergencia, rejeitarDivergencia, concluirSessao, aprovarInventario, pegarUsuario, buscarPerfilAtual, definirCustoDivergencia, atualizarInfoProduto, ajustarDivergencia, corrigirDivergenciaAprovada, finalizarRecontagem, buscarHistoricoDivergencia } from '../services/api';
 import Paginacao from '../components/Paginacao';
 import CorrigirItemSemDivergencia from '../components/CorrigirItemSemDivergencia';
+import CorrigirCustoItem from '../components/CorrigirCustoItem';
 import { avisar, confirmar as confirmarAlerta } from '../utils/alertas';
 
 const STATUS_COR = {
@@ -56,6 +57,7 @@ const ACAO_ROTULO = {
   criada_por_correcao_contagem: 'Divergencia criada pela correcao da contagem',
   removida_por_correcao_contagem: 'Divergencia removida pela correcao da contagem',
   custo_definido: 'Definiu o custo',
+  custo_corrigido_pos_conclusao: 'Corrigiu o custo apos a conclusao',
 };
 
 // A API devolve datas em UTC sem fuso: acrescenta o "Z" antes de converter
@@ -98,6 +100,8 @@ export default function DivergenciasScreen({ navigation, route }) {
   const buscaRef = useRef('');
   // ADM: corrigir item que bateu com o sistema (sessao concluida)
   const [modalSemDivergencia, setModalSemDivergencia] = useState(false);
+  // ADM: corrigir o custo de um item com divergencia (sessao concluida)
+  const [itemCusto, setItemCusto] = useState(null);
   function setDivergencias(valor) {
     _setDivergencias(valor);
     // Acoes nos itens (aprovar, ajustar, custo...) tambem valem no resultado da busca
@@ -578,6 +582,22 @@ export default function DivergenciasScreen({ navigation, route }) {
             <Text style={estilos.botaoAjustarQtdTexto}>
               {div.status === 'aprovada' ? 'Corrigir quantidade aprovada (ADM)' : 'Corrigir quantidade rejeitada (ADM)'}
             </Text>
+          </TouchableOpacity>
+        )}
+
+        {/* Sessao concluida: ADM corrige o custo do item (so nesta sessao) */}
+        {sessaoConcluida && STATUS_FINALIZADOS.includes(div.status) && papelUsuario === 'admin' && (
+          <TouchableOpacity
+            style={estilos.botaoAjustarQtd}
+            onPress={() => setItemCusto({
+              produto_id: div.produto_id,
+              sku: div.sku,
+              descricao: div.descricao_produto,
+              unidade_medida: div.unidade_medida,
+              custo_unitario: div.custo_unitario,
+            })}
+          >
+            <Text style={estilos.botaoAjustarQtdTexto}>Corrigir custo (ADM)</Text>
           </TouchableOpacity>
         )}
 
@@ -1069,7 +1089,7 @@ export default function DivergenciasScreen({ navigation, route }) {
           style={[estilos.botaoAjustarQtd, { marginHorizontal: spacing.md, marginTop: spacing.sm, alignSelf: 'flex-start' }]}
           onPress={() => setModalSemDivergencia(true)}
         >
-          <Text style={estilos.botaoAjustarQtdTexto}>Corrigir item sem divergência (ADM)</Text>
+          <Text style={estilos.botaoAjustarQtdTexto}>Corrigir item sem divergência: quantidade ou custo (ADM)</Text>
         </TouchableOpacity>
       )}
       <CorrigirItemSemDivergencia
@@ -1081,6 +1101,21 @@ export default function DivergenciasScreen({ navigation, route }) {
           avisar('Item corrigido', 'O item agora aparece na lista como divergencia aprovada.');
           setPagina(1);
           carregar(1);
+        }}
+        onCustoCorrigido={() => {
+          setModalSemDivergencia(false);
+          avisar('Custo corrigido', 'O novo custo vale para esta sessao no resumo, no dashboard e nos relatorios.');
+        }}
+      />
+      <CorrigirCustoItem
+        visivel={!!itemCusto}
+        sessaoId={sessao.id}
+        item={itemCusto}
+        onFechar={() => setItemCusto(null)}
+        onCorrigido={() => {
+          setItemCusto(null);
+          avisar('Custo corrigido', 'O novo custo vale para esta sessao no resumo, no dashboard e nos relatorios.');
+          carregar();
         }}
       />
 
